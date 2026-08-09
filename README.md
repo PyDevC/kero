@@ -121,7 +121,7 @@ free performance out of already optimized passes.
 - No GPU execution.
 - Inefficient apply mask application (can be applied using Prefix sum algorithm to generate new tensors).
 - No support for operation chaining.
-- Limited to int and float (can be done Limited to int and float adopted HeavyDB String serialization techiniques).
+- int32 support.
 - Column to literal comparison only (can support column with column comparision without much code change since it will just take in input a column row element instead of a constant).
 
 ## Future Scope
