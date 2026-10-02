@@ -5,13 +5,13 @@ import sqlglot
 import sqlglot.expressions as exp
 
 from .dbast import *
-from kero.arrow.data import Dataset 
+from kero.arrow import ParquetDataSource
 
 
 DB_Ast: t.TypeAlias = List[ScanOp | OutputOp | FilterOp]
 
 class Parser:
-    def __init__(self, dataset: Dataset) -> None:
+    def __init__(self, dataset: ParquetDataSource) -> None:
         self.dataset = dataset
 
     def parse(self, query: str) -> DB_Ast:
@@ -54,7 +54,7 @@ class ColumnNotInTable(BaseGlotToDBException):
         return f'Column(s) {self.name} not present in Table'
 
 class GlotToDB:
-    def __init__(self, query: str, dataset: Dataset) -> None:
+    def __init__(self, query: str, dataset: ParquetDataSource) -> None:
         self.sqlglot_ast = sqlglot.parse_one(query)
         self.dataset = dataset
         self.op_map = self._get_operation_map()
@@ -94,7 +94,7 @@ class GlotToDB:
     def _parse_table(self, glotnode: exp.Select):
         table = glotnode.find(exp.From)
         if table:
-            metadata = self.dataset.get_table_metadata(table.name)
+            metadata = self.dataset.schema(table.name)
             table_metadata = Metadata()
             table_metadata.metadata = metadata
             table_column_attr = self._create_column_attr_node(metadata)

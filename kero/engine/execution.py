@@ -1,6 +1,6 @@
 import kero._engine._kero.execution_engine as execute
 import kero._engine._kero.runtime.np_to_memref as runtime
-from kero.arrow.data import Dataset
+from kero.arrow import ParquetDataSource
 
 import ctypes
 
@@ -86,7 +86,7 @@ class KeroEngine:
 
         return out_struct
 
-    def execute(self, query_name, data: Dataset, inputs):
+    def execute(self, query_name, data: ParquetDataSource, inputs):
         with self.context:
             pointer_inputs = self.get_input_from_data(data, inputs)
 
@@ -107,7 +107,7 @@ class KeroEngine:
             return results
 
 
-    def get_input_from_data(self, data: Dataset, inputs):
+    def get_input_from_data(self, data: ParquetDataSource, inputs):
         pointer_inputs = []
         arrays = []
 
