@@ -30,7 +30,7 @@ def DB_ScanOp : DB_Op<"scan"> {
 
     let results = (outs DBTable:$output);
 
-    let assemblyFormat = "attr-dict $table `:` type($table) `->` type($output)";
+    let assemblyFormat = "$table prop-dict attr-dict `:` type($table) `->` type($output)";
 }
 
 def DB_OutputOp : DB_Op<"output"> {
@@ -43,7 +43,7 @@ def DB_OutputOp : DB_Op<"output"> {
 
     let results = (outs DBTable:$output);
 
-    let assemblyFormat = "attr-dict $table `:` type($table) `->` type($output)";
+    let assemblyFormat = "$table prop-dict attr-dict `:` type($table) `->` type($output)";
 
     let hasVerifier = 1;
 }
@@ -60,7 +60,7 @@ def DB_FilterOp : DB_Op<"filter"> {
 
     let results = (outs DBTable:$filtered);
 
-    let assemblyFormat = "attr-dict $table `:` type($table) $body `->` `(` type($filtered) `)`";
+    let assemblyFormat = "$table prop-dict attr-dict `:` type($table) $body `->` `(` type($filtered) `)`";
 
     let hasVerifier = 1;
 }
@@ -71,7 +71,7 @@ def DB_FilterYieldOp : DB_Op<"filter_yield", [ReturnLike, Terminator,
 
     let arguments = (ins DBColumn:$mask);
 
-    let assemblyFormat = "attr-dict $mask `:` type($mask)";
+    let assemblyFormat = "$mask prop-dict attr-dict `:` type($mask)";
 }
 
 // TODO(PyDevC): These functions should only be present in filter op region
@@ -80,7 +80,7 @@ class DB_LogicalOps<string mnemonic> : DB_Op<mnemonic> {
 
     let results = (outs DBColumn:$result);
 
-    let assemblyFormat = "attr-dict $col1 `,` $col2 `:` `(` type($col1) `,` type($col2) `)` `->` type($result)";
+    let assemblyFormat = "$col1 prop-dict attr-dict `,` $col2 `:` `(` type($col1) `,` type($col2) `)` `->` type($result)";
 
     let hasVerifier = 1;
 }
@@ -99,7 +99,7 @@ def DB_LogicalNotOp : DB_LogicalOps<"not"> {
 
     let arguments = (ins DBColumn:$col);
 
-    let assemblyFormat = "attr-dict $col `:` `(` type($col) `)` `->` type($result)";
+    let assemblyFormat = "$col prop-dict attr-dict `:` `(` type($col) `)` `->` type($result)";
 }
 
 def DB_CmpOp : DB_Op<"cmp"> {
@@ -109,7 +109,7 @@ def DB_CmpOp : DB_Op<"cmp"> {
 
     let results = (outs DBColumn:$result);
 
-    let assemblyFormat = "attr-dict $predicate `,` $col `,` $number `:` `(` type($col) `,` type($number) `)` `->` type($result)";
+    let assemblyFormat = "$predicate prop-dict attr-dict `,` $col `,` $number `:` `(` type($col) `,` type($number) `)` `->` type($result)";
 
     let hasVerifier = 1;
 }

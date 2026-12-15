@@ -1,7 +1,22 @@
 [build-system]
-requires = ["setuptools", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["scikit-build-core>=0.10", "nanobind>=2.0.0"]
+build-backend = "scikit_build_core.build"
 
-[tool.black]
-line-length = 88
-target-version = ['py38']
+[project]
+name = "kero"
+version = "0.2.0"
+description = "SQL Query Compiler"
+requires-python = ">=3.10"
+
+[tool.scikit-build]
+cmake.build-type = "Release"
+wheel.packages = ["kero"]
+build-dir = "build/{wheel_tag}"
+editable.rebuild = true
+
+[tool.scikit-build.cmake.define]
+CMAKE_C_COMPILER = "clang"
+CMAKE_CXX_COMPILER = "clang++"
+MLIR_DIR="/path/to/llvm-project/build/lib/cmake/mlir"
+LLVM_DIR="/path/to/llvm-project/build/lib/cmake/mlir"
+CMAKE_EXPORT_COMPILE_COMMANDS="ON"

@@ -26,8 +26,6 @@ pushd $BUILD_DIR
 cmake .. -G $BUILD_SYSTEM \
       -DCMAKE_CXX_COMPILER="$(which clang++)" \
       -DCMAKE_C_COMPILER="$(which clang)" \
-      -DMLIR_ENABLE_BINDINGS_PYTHON=ON \
-      -DMLIR_BINDINGS_PYTHON_NB_DOMAIN=_keroEngine \
       -DLLVM_PARALLEL_COMPILE_JOBS=$(nproc) \
       -DLLVM_PARALLEL_LINK_JOBS=5 \
       -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
