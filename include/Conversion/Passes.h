@@ -1,7 +1,7 @@
 #ifndef CONVERSION_PASSES_H_
 #define CONVERSION_PASSES_H_
 
-#include "Conversion/DBToTensor/DBToTensor.h"
+#include "Conversion/DBToKero/DBToKero.h"
 
 namespace mlir {
 namespace db {

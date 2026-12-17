@@ -40,7 +40,7 @@ def DB_FilterOp : DB_Op<"filter"> {
     let results = (outs DBTable:$output);
     let assemblyFormat = [{
         $table $columns (`with` `(` $captures^ `:` type($captures) `)`)?
-        $predicate attr-dict `:` type($output) `->` type($table)
+        $predicate attr-dict `:` type($table) `->` type($output)
     }];
 }
 

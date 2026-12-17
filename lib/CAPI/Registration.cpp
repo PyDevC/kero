@@ -13,13 +13,11 @@
 #include "mlir/Tools/mlir-opt/MlirOptMain.h"
 
 void KeroRegisterAllDialects(MlirContext context) {
-    mlir::DialectRegistry registry;
-    mlir::registerAllDialects(registry);
-    registry.insert<mlir::db::DBDialect>();
-    mlir::registerConvertToLLVMDependentDialectLoading(registry);
-    mlir::registerAllToLLVMIRTranslations(registry);
-    unwrap(context)->appendDialectRegistry(registry);
+  mlir::DialectRegistry registry;
+  mlir::registerAllDialects(registry);
+  registry.insert<mlir::db::DBDialect>();
+  mlir::registerConvertToLLVMDependentDialectLoading(registry);
+  mlir::registerAllToLLVMIRTranslations(registry);
+  unwrap(context)->appendDialectRegistry(registry);
 }
-void KeroRegisterAllPasses() {
-    mlir::db::registerDBToTensorPasses();
-}
+void KeroRegisterAllPasses() { mlir::db::registerDBToKeroPasses(); }
