@@ -64,13 +64,14 @@ ParseResult parseColumns(AsmParser &parser, StringVector &names,
   return parser.parseCommaSeparatedList(parseColumn);
 }
 
-using StringArray = ::llvm::ArrayRef<::mlir::StringAttr>;
-using TypeArray = ::llvm::ArrayRef<::mlir::Type>;
-void printColumns(::mlir::AsmPrinter &printer, StringArray names,
-                  TypeArray types) {
+using StringArray = llvm::ArrayRef<::mlir::StringAttr>;
+using TypeArray = llvm::ArrayRef<::mlir::Type>;
+void printColumns(AsmPrinter &printer, StringArray names, TypeArray types) {
   printer << "[";
-  for (auto [name, type] : llvm::zip(names, types))
+  llvm::interleaveComma(llvm::zip(names, types), printer, [&](auto pair) {
+    auto [name, type] = pair;
     printer << name << ": " << type;
+  });
   printer << "]";
 }
 

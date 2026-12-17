@@ -1,84 +1,58 @@
 // RUN: kero-opt %s | FileCheck %s
 
+!table = !db.table<"i.quant": i32, "i.price": f64, "i.discount": f64>
+
 // -----
-// CHECK-LABEL: func.func @test_db_types(
-// CHECK-SAME:    %[[ARG0:.*]]: !db.table<2, 100 : [<"age", i32, 100>, <"salary", i32, 100>]>
+// CHECK-LABEL: func @test_db_types
+// CHECK-SAME:    %[[ARG0:.*]]: !db.table<["i.quant": i32, "i.price": f64, "i.discount": f64]>
 // CHECK:         return
-func.func @test_db_types(
-    %arg0: !db.table<2, 100 : [
-        #db.column<"age", i32, 100>,
-        #db.column<"salary", i32, 100>
-    ]>
-) -> () {
+func.func @test_db_types(%arg0: !table) -> () {
     return
 }
 
 
 // -----
-// CHECK-LABEL: func.func @test_scan_op(
-// CHECK-SAME:    %[[ARG0:.*]]: !db.table<1, 100 : [<"age", i32, 100>]>
-// CHECK-SAME:    -> !db.table<1, 100 : [<"age", i32, 100>]>
-// CHECK:         %[[USER:.*]] = db.scan %[[ARG0]] : {{.*}} -> <1, 100 : [<"age", i32, 100>]>
-// CHECK:         return %[[USER]] : !db.table<1, 100 : [<"age", i32, 100>]>
-func.func @test_scan_op(%arg0: !db.table<1, 100 : [#db.column<"age", i32, 100>]>) 
-    -> (!db.table<1, 100 : [#db.column<"age", i32, 100>]>) {
-
-    %user = db.scan %arg0 : !db.table<1, 100 : [#db.column<"age", i32, 100>]>
-        -> !db.table<1, 100 : [#db.column<"age", i32, 100>]>
-
-    return %user : !db.table<1, 100 : [#db.column<"age", i32, 100>]>
+// CHECK-LABEL: func @test_scan_op
+// CHECK-SAME:    !db.table<["i.quant": i32, "i.price": f64, "i.discount": f64]>
+// CHECK:         %[[ITEMS:.*]] = db.scan @items as "i" ["quant", "price", "discount"]
+// CHECK:         return %[[ITEMS]] : !db.table<["i.quant": i32, "i.price": f64, "i.discount": f64]>
+func.func @test_scan_op() -> (!table) {
+    %items = db.scan @items as "i" ["quant", "price", "discount"] : !table
+    return %items : !table
 }
 
 
-!table = !db.table<3, 100 : [#db.column<"age", i32, 100>, #db.column<"salary", i32, 100>, #db.column<"budget", f32, 100>]>
-!new_table = !db.table<3, -1 : [#db.column<"age", i32, -1>, #db.column<"salary", i32, -1>, #db.column<"budget", f32, -1>]>
+!result = !db.table<"i.quant": i32>
 
 // -----
-// CHECK-LABEL: func.func @test_output_op(
-// CHECK-SAME:    %[[ARG0]]: !db.table<3, 100 : [<"age", i32, 100>, <"salary", i32, 100>, <"budget", f32, 100>]>
-// CHECK-SAME:    -> !db.table<1, 100 : [<"age", i32, 100>]>
-// CHECK:         %[[SELECT:.*]] = db.output {select = ["age"]} %[[ARG0]] : {{.*}} -> <1, 100 : [<"age", i32, 100>]>
-// CHECK-NEXT:    return %[[SELECT]] : {{.*}}
-func.func @test_output_op(%arg0: !table) -> (!db.table<1, 100 : [#db.column<"age", i32, 100>]>) {
-    %selected = db.output { select = ["age"] } %arg0 : !table
-        -> !db.table<1, 100 : [#db.column<"age", i32, 100>]>
-    return %selected : !db.table<1, 100 : [#db.column<"age", i32, 100>]>
+// CHECK-LABEL: func @test_project_op
+// CHECK-SAME:    %[[ARG0:.*]]: !db.table<["i.quant": i32, "i.price": f64, "i.discount": f64]>
+// CHECK-SAME:    !db.table<["i.quant": i32]>
+// CHECK:         %[[OUT0:.*]] = db.project %[[ARG0]] ["i.quant"] : {{.*}} -> <["i.quant": i32]>
+// CHECK:         return %[[OUT0]] : {{.*}}
+func.func @test_project_op(%arg0: !table) -> !result {
+    %out = db.project %arg0 ["i.quant"] : !table -> !result
+    return %out : !result
 }
 
 
 // -----
 // CHECK-LABEL: func.func @test_filter_op(
-// CHECK-SAME:    %[[ARG0]]: !db.table<3, 100 : [<"age", i32, 100>, <"salary", i32, 100>, <"budget", f32, 100>]>
-// CHECK-SAME:    -> !db.table<3, -1 : [<"age", i32, -1>, <"salary", i32, -1>, <"budget", f32, -1>]>
-// CHECK:         %[[FILTER:.*]] = db.filter %[[ARG0]] : {{.*}} {
-// CHECK-NEXT:    ^bb0(
-// CHECK-SAME:      %[[AGE:.*]]: !db.column<i32>, %[[SALARY:.*]]: !db.column<i32>, %[[BUDGET:.*]]: !db.column<f32>):
-// CHECK:           %[[C1000:.*]] = arith.constant 1000 : i32
-// CHECK:           %[[C18:.*]] = arith.constant 18 : i32
-// CHECK:           %[[CMPI_LT0:.*]] = db.cmp lt, %[[SALARY]], %[[C1000]] : (<i32>, i32) -> <i1>
-// CHECK:           %[[CMPI_EQ1:.*]] = db.cmp eq, %[[AGE]], %[[C18]] : (<i32>, i32) -> <i1>
-// CHECK:           %[[CMPI_LT1:.*]] = db.cmp lt, %[[BUDGET]], %[[C1200_4]] : (<f32>, f32) -> <i1>
-// CHECK:           %[[CMPI_AND:.*]] = db.and %[[CMPI_LT0]], %[[CMPI_EQ1]] : (<i1>, <i1>) -> <i1>
-// CHECK:           %[[CMPI_OR:.*]] = db.or %[[CMPI_AND]], %[[CMPI_LT1]] : (<i1>, <i1>) -> <i1>
-// CHECK:           db.filter_yield %[[CMPI_OR]] : {{.*}}
-// CHECK-NEXT:      } -> (<3, -1 : [<"age", i32, -1>, <"salary", i32, -1>, <"budget", i32, -1>]>)
+// CHECK-SAME:    %[[ARG0]]: !db.table<["i.quant": i32, "i.price": f64, "i.discount": f64]>
+// CHECK-SAME:    !db.table<["i.quant": i32, "i.price": f64, "i.discount": f64]>
+// CHECK:         %[[FILTER:.*]] = db.filter %[[ARG0]] ["i.quant"] {
+// CHECK-NEXT:      (%[[Q:.*]]: i32, %[[T:.*]]: i32):
+// CHECK:           %[[P:.*]] = arith.cmpi sgt, %[[Q]], %[[T]] : i32
+// CHECK:           db.yield %[[P]] : i1
+// CHECK-NEXT:      : <["i.quant": i32, "i.price": f64, "i.discount": f64]>
+// CHECK-SAME:      -> <["i.quant": i32, "i.price": f64, "i.discount": f64]>
 // CHECK-NEXT:    return %[[FILTER]] : {{.*}}
-func.func @test_filter_op(%arg0: !table) -> !new_table {
-    %filtered = db.filter %arg0 : !table {
-        ^bb0(%age: !db.column<i32>, %salary: !db.column<i32>, %budget: !db.column<f32>):
-            %c1000 = arith.constant 1000 : i32
-            %c18 = arith.constant 18 : i32
-            %c1200_4 = arith.constant 1200.4 : f32
-            %0 = db.cmp lt, %salary, %c1000 : (!db.column<i32>, i32) -> !db.column<i1>
-            %1 = db.cmp eq, %age, %c18 : (!db.column<i32>, i32) -> !db.column<i1>
-            %2 = db.cmp lt, %budget, %c1200_4 : (!db.column<f32>, f32) -> !db.column<i1>
+func.func @test_filter_op(%arg0: !table) -> !table {
+    %r1 = db.filter %arg0 ["i.quant"] {
+    ^bb0(%q: i32, %t: i32):
+        %p = arith.cmpi sgt, %q, %t : i32
+        db.yield %p : i1
+    } : !table -> !table
 
-            %3 = db.and %0, %1 : (!db.column<i1>, !db.column<i1>) -> !db.column<i1>
-            %4 = db.or %3, %2 : (!db.column<i1>, !db.column<i1>) -> !db.column<i1>
-
-            db.filter_yield %4 : !db.column<i1>
-
-        } -> (!new_table)
-
-    return %filtered : !new_table
+    return %r1 : !table
 }
