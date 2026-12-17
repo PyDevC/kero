@@ -1,4 +1,4 @@
-//===- DBDialect.h - Arith dialect --------------------------------*- C++-*-==//
+//===---- DBDialect.h - DB dialect --------------------------------*- C++-*-==//
 
 #ifndef DIALECT_DB_IR_DBDIALECT_H_
 #define DIALECT_DB_IR_DBDIALECT_H_
@@ -6,9 +6,6 @@
 #include "mlir/IR/DialectImplementation.h"
 #include "mlir/IR/OpDefinition.h"
 #include "mlir/IR/OpImplementation.h"
-#include "mlir/Bytecode/BytecodeOpInterface.h"
-#include "mlir/Interfaces/SideEffectInterfaces.h"
-#include "mlir/Interfaces/ControlFlowInterfaces.h"
 
 //===----------------------------------------------------------------------===//
 // DB Dialect
