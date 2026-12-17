@@ -21,7 +21,6 @@ def DBTable : DB_Type<"Table", "table"> {
         ArrayRefParameter<"::mlir::StringAttr", "column name">:$names,
         ArrayRefParameter<"::mlir::Type", "column types">:$types);
 
-    let genVerifyDecl = 1;
     let assemblyFormat = "`<` custom<Columns>($names, $types) `>`";
 
     let extraClassDeclaration = [{
@@ -46,8 +45,8 @@ class DB_CustomTableTypes<string name, string typeMnemonic>
     let assemblyFormat = "`<` $type `>`";
 }
 
-def DBNullType : DB_CustomTableTypes<"Null", "null">;
-def DBColumnType : DB_CustomTableTypes<"Column", "column">;
+def DBNull : DB_CustomTableTypes<"Null", "null">;
+def DBColumn : DB_CustomTableTypes<"Column", "column">;
 
 //===----------------------------------------------------------------------===//
 // DB Custom Data types

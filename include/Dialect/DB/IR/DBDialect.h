@@ -21,6 +21,18 @@
 #define GET_TYPEDEF_CLASSES
 #include "Dialect/DB/IR/DBDialectType.h.inc"
 
+namespace mlir::db {
+
+// Custom Column printer and parser for DBTable.
+using StringVector = llvm::SmallVector<StringAttr>;
+using TypeVector = llvm::SmallVector<Type>;
+using StringArray = llvm::ArrayRef<StringAttr>;
+using TypeArray = llvm::ArrayRef<Type>;
+ParseResult parseColumns(AsmParser &parser, StringVector &names, TypeVector &types);
+void printColumns(AsmPrinter &printer, StringArray names, TypeArray types);
+
+} // namespace mlir::db
+
 #define GET_OP_CLASSES
 #include "Dialect/DB/IR/DBOps.h.inc"
 
