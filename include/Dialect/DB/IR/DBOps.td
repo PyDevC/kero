@@ -45,7 +45,7 @@ def DB_FilterOp : DB_Op<"filter"> {
 }
 
 def DB_ProjectionOp : DB_Op<"project"> {
-    let summary = "Project columsn to the table";
+    let summary = "Project columns to the table";
     let arguments = (ins DBTable:$table, StrArrayAttr:$columns);
     let results = (outs DBTable:$output);
     let assemblyFormat = [{
@@ -56,6 +56,33 @@ def DB_ProjectionOp : DB_Op<"project"> {
 def DB_YieldOp : DB_Op<"yield", [Terminator, ParentOneOf<["FilterOp"]>]> {
     let arguments = (ins Variadic<AnyType>:$values);
     let assemblyFormat = "($values^ `:` type($values))? attr-dict";
+}
+
+//===----------------------------------------------------------------------===//
+// DB Dialect Secondary Operations
+//===----------------------------------------------------------------------===//
+def DB_JoinOp : DB_Op<"join"> {
+    let summary = "Join two tables based on the join type";
+    let arguments = (ins
+        DBTable:$table1,
+        DBTable:$table2,
+        DB_JoinAttr:$join_kind);
+    let results = (outs DBTable:$output);
+    let assemblyFormat = [{
+        attr-dict $join_kind`,` $table1`,` $table2 `:`
+        `(`type($table1)`,` type($table2)`)` `->` type($output)
+    }];
+}
+
+def DB_AggregationOp : DB_Op<"aggregate"> {
+    let summary = "Aggregate specific columns in a table";
+    let arguments = (ins
+        DBTable:$table,
+        DB_AggArrayAttr:$agg_list);
+    let results = (outs DBTable:$output);
+    let assemblyFormat = [{
+        $table attr-dict $agg_list `:` type($table) `->` type($output)
+    }];
 }
 
 #endif // DB_OPS_TD_

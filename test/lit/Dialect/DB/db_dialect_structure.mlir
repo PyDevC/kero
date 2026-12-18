@@ -37,7 +37,7 @@ func.func @test_project_op(%arg0: !table) -> !result {
 
 
 // -----
-// CHECK-LABEL: func.func @test_filter_op(
+// CHECK-LABEL: func @test_filter_op
 // CHECK-SAME:    %[[ARG0]]: !db.table<["i.quant": i32, "i.price": f64, "i.discount": f64]>
 // CHECK-SAME:    !db.table<["i.quant": i32, "i.price": f64, "i.discount": f64]>
 // CHECK:         %[[FILTER:.*]] = db.filter %[[ARG0]] ["i.quant"] {
@@ -55,4 +55,31 @@ func.func @test_filter_op(%arg0: !table) -> !table {
     } : !table -> !table
 
     return %r1 : !table
+}
+
+!t_left = !db.table<"i.quant": i32, "i.price": f64>
+!t_right = !db.table<"b.quant": i32, "b.sales": f64>
+!t_result = !db.table<"i_b.quant": i32, "i.price": f64, "b.sales": f64>
+
+// -----
+// CHECK-LABEL: func @test_join_op
+// CHECK-SAME:    !db.table<["i_b.quant": i32, "i.price": f64, "b.sales": f64]>
+// CHECK:         %[[JOIN:.*]] = db.join left, {{.*}}, {{.*}} : ({{.*}}, {{.*}}) ->  {{.*}}
+func.func @test_join_op(%arg0: !t_left, %arg1: !t_right) -> (!t_result) {
+    %r0 = db.join left, %arg0, %arg1 : (!t_left, !t_right) -> !t_result
+    return %r0 : !t_result
+}
+
+!agg_table = !db.table<"sum_quant": i64, "max_quant": i32, "avg_price": f64>
+
+// -----
+// CHECK-LABEL: func @test_aggregation_op
+// CHECK:    db.aggregate {{.*}} [#db.aggr<sum as "sum_quant" on "i.quant" : i32 : i64>, #db.aggr<max as "max_quant" on "i.quant" : i32 : i32>, #db.aggr<avg as "avg_price" on "i.price" : f64 : f64>]
+func.func @test_aggregation_op(%arg0: !table) -> (!agg_table) {
+    %r0 = db.aggregate %arg0 [ 
+        #db.aggr<sum as "sum_quant" on "i.quant" : i32 : i64>,
+        #db.aggr<max as "max_quant" on "i.quant" : i32 : i32>,
+        #db.aggr<avg as "avg_price" on "i.price" : f64 : f64>
+    ] : !table -> !agg_table
+    return %r0 : !agg_table
 }

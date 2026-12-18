@@ -28,7 +28,8 @@ using StringVector = llvm::SmallVector<StringAttr>;
 using TypeVector = llvm::SmallVector<Type>;
 using StringArray = llvm::ArrayRef<StringAttr>;
 using TypeArray = llvm::ArrayRef<Type>;
-ParseResult parseColumns(AsmParser &parser, StringVector &names, TypeVector &types);
+ParseResult parseColumns(AsmParser &parser, StringVector &names,
+                         TypeVector &types);
 void printColumns(AsmPrinter &printer, StringArray names, TypeArray types);
 
 } // namespace mlir::db

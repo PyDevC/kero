@@ -32,10 +32,7 @@ def DB_AggKind : I32EnumAttr<"AggKind", "aggregate function", [
 }
 
 def DB_AggAttr : DB_Attr<"Aggregation", "aggr"> {
-    let summary = "";
-    let description = [{
-        `db` dialect is SQL first dialect, to represent relational queries.
-    }];
+    let summary = "Aggragtion attribute to apply to a column in a table";
 
     let parameters = (ins
         EnumParameter<DB_AggKind>:$aggr,
@@ -43,7 +40,27 @@ def DB_AggAttr : DB_Attr<"Aggregation", "aggr"> {
         "::mlir::Type":$type,
         OptionalParameter<"::mlir::StringAttr">:$alias);
 
-    let assemblyFormat = "`<` $aggr (`as` $alias^)? $column `:` $type `>`";
+    let assemblyFormat = "`<` $aggr (`as` $alias^)? `on` $column `:` $type `>`";
+}
+
+def DB_AggArrayAttr : TypedArrayAttrBase<DB_AggAttr, "array of aggs">;
+
+//===----------------------------------------------------------------------===//
+// DB Join
+//===----------------------------------------------------------------------===//
+def DB_JoinKind : I32EnumAttr<"JoinKind", "join kind", [
+    I32EnumAttrCase<"Inner", 0, "inner">,
+    I32EnumAttrCase<"Left", 1, "left">,
+    I32EnumAttrCase<"Right", 2, "right">,
+    I32EnumAttrCase<"Full", 3, "full">
+  ]> {
+  let cppNamespace = "::mlir::db";
+}
+
+def DB_JoinAttr : DB_Attr<"JoinType", "join_type"> {
+    let summary = "Join attribute two tables";
+    let parameters = (ins EnumParameter<DB_JoinKind>:$aggr);
+    let assemblyFormat = "$aggr";
 }
 
 #endif // DB_ATTRS_TD_
