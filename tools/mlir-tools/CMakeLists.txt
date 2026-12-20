@@ -5,9 +5,8 @@ set(LIBS
     ${dialect_libs}
     ${conversion_libs}
 
-    MLIRIR
-    MLIROptLib
     MLIRPass
+    MLIROptLib
     MLIRRegisterAllDialects
     MLIRRegisterAllPasses
     MLIRRegisterAllExtensions

@@ -1,4 +1,5 @@
 #include "Dialect/DB/IR/DBDialect.h"
+#include "Dialect/Kero/IR/KeroDialect.h"
 
 #include "mlir/Conversion/ConvertToLLVM/ToLLVMPass.h"
 #include "mlir/IR/Dialect.h"
@@ -15,6 +16,7 @@ int main(int argc, char **argv) {
   mlir::registerAllDialects(registry);
   mlir::registerAllExtensions(registry);
   registry.insert<mlir::db::DBDialect>();
+  registry.insert<mlir::kero::KeroDialect>();
 
   mlir::registerAllExtensions(registry);
 

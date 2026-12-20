@@ -6,7 +6,7 @@
 // CHECK-LABEL: func @test_db_types
 // CHECK-SAME:    %[[ARG0:.*]]: !db.table<["i.quant": i32, "i.price": f64, "i.discount": f64]>
 // CHECK:         return
-func.func @test_db_types(%arg0: !table) -> () {
+func.func @test_db_types(%arg0: !table, %arg1: !db.string) -> () {
     return
 }
 

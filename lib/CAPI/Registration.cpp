@@ -1,6 +1,7 @@
 #include "kero-c/Registration.h"
 #include "Conversion/Passes.h"
 #include "Dialect/DB/IR/DBDialect.h"
+#include "Dialect/Kero/IR/KeroDialect.h"
 
 #include "mlir/CAPI/IR.h"
 #include "mlir/CAPI/Registration.h"
@@ -16,6 +17,7 @@ void KeroRegisterAllDialects(MlirContext context) {
   mlir::DialectRegistry registry;
   mlir::registerAllDialects(registry);
   registry.insert<mlir::db::DBDialect>();
+  registry.insert<mlir::kero::KeroDialect>();
   mlir::registerConvertToLLVMDependentDialectLoading(registry);
   mlir::registerAllToLLVMIRTranslations(registry);
   unwrap(context)->appendDialectRegistry(registry);

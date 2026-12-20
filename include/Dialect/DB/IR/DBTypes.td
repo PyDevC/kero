@@ -1,4 +1,4 @@
-//===---- DbTypes.td - Arith type definitions --------------*- tablegen -*-===//
+//===---- DBTypes.td - db type definitions -----------------*- tablegen -*-===//
 
 #ifndef DB_TYPES_TD_
 #define DB_TYPES_TD_

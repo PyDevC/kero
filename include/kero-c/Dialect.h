@@ -8,6 +8,7 @@ extern "C" {
 #endif
 
 MLIR_DECLARE_CAPI_DIALECT_REGISTRATION(DB, db);
+MLIR_DECLARE_CAPI_DIALECT_REGISTRATION(Kero, kero);
 
 #ifdef __cplusplus
 }

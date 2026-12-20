@@ -4,6 +4,7 @@ add_mlir_dialect_library(DBToKeroPass
 
     DEPENDS
     DBDialectIncGen
+    KeroDialectIncGen
     DBToKeroIncGen
 
     LINK_LIBS PUBLIC
@@ -11,6 +12,7 @@ add_mlir_dialect_library(DBToKeroPass
     MLIRFuncDialect
     MLIRTensorDialect
     DB
+    Kero
 
     MLIRIR
     MLIRPass

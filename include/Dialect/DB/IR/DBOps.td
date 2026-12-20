@@ -1,4 +1,4 @@
-//===---- DbOps.td - Arith op definitions ------------------*- tablegen -*-===//
+//===---- DBOps.td - db op definitions ---------------------*- tablegen -*-===//
 
 #ifndef DB_OPS_TD_
 #define DB_OPS_TD_

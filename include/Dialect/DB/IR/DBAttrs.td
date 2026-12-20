@@ -1,4 +1,4 @@
-//===---- DbAttrs.td - Arith attrs definitions -------------*- tablegen -*-===//
+//===---- DBAttrs.td - DB attrs definitions ----------------*- tablegen -*-===//
 
 #ifndef DB_ATTRS_TD_
 #define DB_ATTRS_TD_
