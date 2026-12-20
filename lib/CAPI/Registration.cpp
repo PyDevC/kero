@@ -13,7 +13,7 @@
 #include "mlir/Target/LLVMIR/Dialect/All.h"
 #include "mlir/Tools/mlir-opt/MlirOptMain.h"
 
-void KeroRegisterAllDialects(MlirContext context) {
+void keroRegisterAllDialects(MlirContext context) {
   mlir::DialectRegistry registry;
   mlir::registerAllDialects(registry);
   registry.insert<mlir::db::DBDialect>();
@@ -22,4 +22,4 @@ void KeroRegisterAllDialects(MlirContext context) {
   mlir::registerAllToLLVMIRTranslations(registry);
   unwrap(context)->appendDialectRegistry(registry);
 }
-void KeroRegisterAllPasses() { mlir::db::registerDBToKeroPasses(); }
+void keroRegisterAllPasses() { mlir::registerDBToKeroPasses(); }

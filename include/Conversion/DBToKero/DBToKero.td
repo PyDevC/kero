@@ -3,7 +3,7 @@
 
 include "mlir/Pass/PassBase.td"
 
-def DBToKero : Pass<"db-to-kero"> {
+def DBToKero : Pass<"db-to-kero-convert"> {
     let summary = "lowers the db dialect to kero dialect";
 
     let dependentDialects = [
@@ -11,6 +11,7 @@ def DBToKero : Pass<"db-to-kero"> {
         "mlir::arith::ArithDialect",
         "mlir::tensor::TensorDialect",
         "mlir::db::DBDialect",
+        "mlir::kero::KeroDialect",
     ];
 }
 

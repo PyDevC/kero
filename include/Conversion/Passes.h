@@ -4,11 +4,9 @@
 #include "Conversion/DBToKero/DBToKero.h"
 
 namespace mlir {
-namespace db {
 
-void registerAllDBPasses();
+void registerAllKeroPasses();
 
-} // namespace db
 } // namespace mlir
 
 #endif // CONVERSION_PASSES_H_

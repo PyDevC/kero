@@ -1,12 +1,12 @@
 #include "Dialect/DB/IR/DBDialect.h"
 #include "Dialect/Kero/IR/KeroDialect.h"
 
-#include "mlir/Conversion/ConvertToLLVM/ToLLVMPass.h"
-#include "mlir/IR/Dialect.h"
-#include "mlir/InitAllDialects.h"
-#include "mlir/InitAllExtensions.h"
-#include "mlir/InitAllPasses.h"
-#include "mlir/Tools/mlir-opt/MlirOptMain.h"
+#include <mlir/Conversion/ConvertToLLVM/ToLLVMPass.h>
+#include <mlir/IR/Dialect.h>
+#include <mlir/InitAllDialects.h>
+#include <mlir/InitAllExtensions.h>
+#include <mlir/InitAllPasses.h>
+#include <mlir/Tools/mlir-opt/MlirOptMain.h>
 
 #include "Conversion/Passes.h"
 
@@ -23,7 +23,7 @@ int main(int argc, char **argv) {
   mlir::registerAllPasses();
   mlir::registerConvertToLLVMDependentDialectLoading(registry);
 
-  mlir::db::registerDBToKeroPasses();
+  mlir::registerDBToKeroPasses();
 
   return mlir::asMainReturnCode(
       mlir::MlirOptMain(argc, argv, "Kero-binary", registry));

@@ -8,8 +8,8 @@
 extern "C" {
 #endif
 
-MLIR_CAPI_EXPORTED void KeroRegisterAllDialects(MlirContext context);
-MLIR_CAPI_EXPORTED void KeroRegisterAllPasses(void);
+MLIR_CAPI_EXPORTED void keroRegisterAllDialects(MlirContext context);
+MLIR_CAPI_EXPORTED void keroRegisterAllPasses(void);
 
 #ifdef __cplusplus
 }
