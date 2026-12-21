@@ -51,4 +51,17 @@ def Kero_FromMaskOp : Kero_Op<"from_mask", [Pure]> {
     let assemblyFormat = "$input attr-dict `:` type($input) `->` type($output)";
 }
 
+def Kero_ApplyOp : Kero_Op<"apply", [Pure]> {
+    let summary = "take in indices and generate new tensors from it";
+
+    let arguments = (ins
+        1DTensorOf<[Index]>:$indices,
+        Variadic<1DTensorOf<[AnyType]>>:$inputs);
+    let results = (outs Variadic<1DTensorOf<[AnyType]>>:$outputs);
+    let assemblyFormat = [{
+        $indices `(` $inputs `)` attr-dict `:` type($indices) `:`
+                   functional-type($inputs, $outputs)
+    }];
+}
+
 #endif // KERO_OPS_TD_

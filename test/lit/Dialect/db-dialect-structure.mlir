@@ -40,18 +40,20 @@ func.func @test_project_op(%arg0: !table) -> !result {
 // CHECK-LABEL: func @test_filter_op
 // CHECK-SAME:    %[[ARG0]]: !db.table<["i.quant": i32, "i.price": f64, "i.discount": f64]>
 // CHECK-SAME:    !db.table<["i.quant": i32, "i.price": f64, "i.discount": f64]>
-// CHECK:         %[[FILTER:.*]] = db.filter %[[ARG0]] ["i.quant"] {
-// CHECK-NEXT:      (%[[Q:.*]]: i32, %[[T:.*]]: i32):
-// CHECK:           %[[P:.*]] = arith.cmpi sgt, %[[Q]], %[[T]] : i32
-// CHECK:           db.yield %[[P]] : i1
+// CHECK:         %[[FILTER:.*]] = db.filter %[[ARG0]] ["i.quant", "i.price"] {
+// CHECK-NEXT:      (%[[Q:.*]]: i32, %[[P:.*]]: i32):
+// CHECK:           %[[C100:.*]] = arith.constant 100 : i32
+// CHECK:           %[[CMP:.*]] = arith.cmpi sgt, %[[Q]], %[[C100]] : i32
+// CHECK:           db.yield %[[CMP]] : i1
 // CHECK-NEXT:      : <["i.quant": i32, "i.price": f64, "i.discount": f64]>
 // CHECK-SAME:      -> <["i.quant": i32, "i.price": f64, "i.discount": f64]>
 // CHECK-NEXT:    return %[[FILTER]] : {{.*}}
 func.func @test_filter_op(%arg0: !table) -> !table {
-    %r1 = db.filter %arg0 ["i.quant"] {
-    ^bb0(%q: i32, %t: i32):
-        %p = arith.cmpi sgt, %q, %t : i32
-        db.yield %p : i1
+    %r1 = db.filter %arg0 ["i.quant", "i.price"] {
+    ^bb0(%q: i32, %p: i32):
+        %c100 = arith.constant 100 : i32
+        %cmp = arith.cmpi sgt, %q, %c100 : i32
+        db.yield %cmp : i1
     } : !table -> !table
 
     return %r1 : !table
@@ -82,4 +84,20 @@ func.func @test_aggregation_op(%arg0: !table) -> (!agg_table) {
         #db.aggr<avg as "avg_price" on "i.price" : f64 : f64>
     ] : !table -> !agg_table
     return %r0 : !agg_table
+}
+
+// -----
+// CHECK-LABEL: func @test_query
+func.func @test_query() -> (!result) {
+    %items = db.scan @items as "i" ["quant", "price", "discount"] : !table
+
+    %filter = db.filter %items ["i.quant", "i.price"] {
+    ^bb0(%q: i32, %p: i32):
+        %c100 = arith.constant 100 : i32
+        %cmp = arith.cmpi sgt, %q, %c100 : i32
+        db.yield %cmp : i1
+    } : !table -> !table
+
+    %out = db.project %filter ["i.quant"] : !table -> !result
+    return %out : !result
 }
