@@ -8,6 +8,7 @@
 #include <mlir/Dialect/Tensor/IR/Tensor.h>
 #include <mlir/IR/BuiltinDialect.h>
 
+#include <llvm/ADT/DenseSet.h>
 #include <llvm/ADT/STLExtras.h>
 #include <llvm/ADT/SmallVector.h>
 #include <mlir/IR/Builders.h>
@@ -22,15 +23,40 @@ namespace mlir {
 #define GEN_PASS_DEF_DBTOKERO
 #include "Conversion/DBToKero/DBToKero.h.inc"
 
+SmallVector<Value> selectColumnTensors(ArrayAttr opColumns,
+                                       db::TableType tableType,
+                                       ValueRange tableTensors) {
+  llvm::DenseSet<StringAttr> selectedColumnSet;
+  for (auto column : opColumns) {
+    selectedColumnSet.insert(cast<StringAttr>(column));
+  }
+
+  auto tableColumns = tableType.getNames();
+  SmallVector<Value> selectedTensors;
+  selectedTensors.reserve(opColumns.size());
+  for (auto [idx, val] : llvm::enumerate(tableTensors)) {
+    if (selectedColumnSet.contains(tableColumns[idx])) {
+      selectedTensors.push_back(val);
+    }
+  }
+
+  return selectedTensors;
+}
+
 struct ScanOpConversion : OpConversionPattern<db::ScanOp> {
   using OpConversionPattern::OpConversionPattern;
   LogicalResult matchAndRewrite(db::ScanOp op, db::ScanOp::Adaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const {
-    auto table = op.getType();
     auto fn = op->getParentOfType<FunctionOpInterface>();
+    if (!fn || fn.getNumArguments() == 0) {
+      return rewriter.notifyMatchFailure(
+          op, "missing enclosing function context arg");
+    }
+
     auto keroContext = fn.getArgument(0);
 
     SmallVector<Type> results;
+    auto table = op.getType();
     auto columnTypes = table.getTypes();
     if (failed(getTypeConverter()->convertType(table, results))) {
       return failure();
@@ -43,6 +69,69 @@ struct ScanOpConversion : OpConversionPattern<db::ScanOp> {
     }
 
     rewriter.replaceOpWithMultiple(op, {loads});
+    return success();
+  }
+};
+
+struct FilterOpConversion : public OpConversionPattern<db::FilterOp> {
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(db::FilterOp op, OneToNOpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const {
+    // Result of map op here will be tensor<?xi1> which will be used as mask.
+    auto tableTensors = adaptor.getTable();
+    auto tableType = op.getTable().getType();
+    auto filterCol = op.getColumns();
+    auto mapInput = selectColumnTensors(filterCol, tableType, tableTensors);
+    auto mapResult =
+        RankedTensorType::get({ShapedType::kDynamic}, rewriter.getI1Type());
+    auto mapOp =
+        kero::MapOp::create(rewriter, op.getLoc(), {mapResult}, mapInput);
+
+    // Copy filter region to mask region
+    auto &source = op->getRegion(0);
+    auto &dest = mapOp->getRegion(0);
+    rewriter.inlineRegionBefore(source, dest, dest.end());
+
+    // Index from mask
+    auto indexTensor =
+        RankedTensorType::get({ShapedType::kDynamic}, rewriter.getIndexType());
+    auto maskOp = kero::FromMaskOp::create(rewriter, op.getLoc(), indexTensor,
+                                           mapOp.getResult(0));
+
+    // Apply indices to input tensors from whole table
+    SmallVector<Type> applyOpResult;
+    for (auto tableTensor : tableTensors) {
+      applyOpResult.push_back(tableTensor.getType());
+    }
+
+    auto applyOp = kero::ApplyOp::create(rewriter, op.getLoc(), applyOpResult,
+                                         maskOp.getResult(), tableTensors);
+
+    rewriter.replaceOpWithMultiple(op, {applyOp.getResults()});
+    return success();
+  }
+};
+
+struct YieldOpConversion : public OpConversionPattern<db::YieldOp> {
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(db::YieldOp op, db::YieldOp::Adaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const {
+
+    rewriter.replaceOpWithNewOp<kero::YieldOp>(op, adaptor.getOperands());
+    return success();
+  }
+};
+
+struct ProjectionOpConversion : public OpConversionPattern<db::ProjectionOp> {
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(db::ProjectionOp op, OneToNOpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const {
+    auto selectCols = op.getColumns();
+    auto tableType = op.getTable().getType();
+    auto tableTensors = adaptor.getTable();
+    auto projected = selectColumnTensors(selectCols, tableType, tableTensors);
+
+    rewriter.replaceOpWithMultiple(op, {projected});
     return success();
   }
 };
@@ -79,7 +168,8 @@ void populateDBConversionPatterns(ConversionTarget &target,
 
   // Set pattern set
   auto ctx = &target.getContext();
-  patternSet.add<ScanOpConversion>(typeConverter, ctx);
+  patternSet.add<ScanOpConversion, FilterOpConversion, YieldOpConversion,
+                 ProjectionOpConversion>(typeConverter, ctx);
   populateFunctionOpInterfaceTypeConversionPattern<func::FuncOp>(patternSet,
                                                                  typeConverter);
   populateReturnOpTypeConversionPattern(patternSet, typeConverter);
@@ -89,20 +179,24 @@ void populateDBConversionPatterns(ConversionTarget &target,
 static LogicalResult addContextArgs(ModuleOp module) {
   auto ctxTy = kero::ContextType::get(module.getContext());
   for (auto func : module.getOps<func::FuncOp>()) {
-    if (func.isExternal())
+    if (func.isExternal()) {
       continue;
+    }
+
     bool hasScan = false;
     func.walk([&](db::ScanOp) {
       hasScan = true;
       return WalkResult::interrupt();
     });
-    if (!hasScan)
+
+    if (!hasScan || (func.getNumArguments() > 0 &&
+                     func.getArgument(0).getType() == ctxTy)) {
       continue;
-    if (func.getNumArguments() > 0 && func.getArgument(0).getType() == ctxTy)
-      continue;
-    if (failed(
-            func.insertArgument(0, ctxTy, /*argAttrs=*/nullptr, func.getLoc())))
+    }
+
+    if (failed(func.insertArgument(0, ctxTy, nullptr, func.getLoc()))) {
       return failure();
+    }
   }
   return success();
 }
