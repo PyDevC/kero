@@ -24,6 +24,7 @@ int main(int argc, char **argv) {
   mlir::registerConvertToLLVMDependentDialectLoading(registry);
 
   mlir::registerDBToKeroPasses();
+  mlir::registerKeroToLinalgPasses();
 
   return mlir::asMainReturnCode(
       mlir::MlirOptMain(argc, argv, "Kero-binary", registry));

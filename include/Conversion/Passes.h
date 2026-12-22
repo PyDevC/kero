@@ -2,6 +2,7 @@
 #define CONVERSION_PASSES_H_
 
 #include "Conversion/DBToKero/DBToKero.h"
+#include "Conversion/KeroToLinalg/KeroToLinalg.h"
 
 namespace mlir {
 
