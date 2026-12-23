@@ -31,7 +31,3 @@ mlir::LogicalResult lowerToLLVM(mlir::ModuleOp module) {
   }
   return pm.run(module);
 }
-
-mlir::LogicalResult codegenLLVMIR(mlir::ModuleOp module) {
-  return mlir::success();
-}
