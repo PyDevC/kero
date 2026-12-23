@@ -22,4 +22,7 @@ void keroRegisterAllDialects(MlirContext context) {
   mlir::registerAllToLLVMIRTranslations(registry);
   unwrap(context)->appendDialectRegistry(registry);
 }
-void keroRegisterAllPasses() { mlir::registerDBToKeroPasses(); }
+void keroRegisterAllPasses() {
+  mlir::registerDBToKeroPasses();
+  mlir::registerKeroToLinalgPasses();
+}
