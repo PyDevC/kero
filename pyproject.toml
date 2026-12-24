@@ -19,4 +19,6 @@ CMAKE_C_COMPILER = "clang"
 CMAKE_CXX_COMPILER = "clang++"
 MLIR_DIR="/path/to/llvm-project/build/lib/cmake/mlir"
 LLVM_DIR="/path/to/llvm-project/build/lib/cmake/mlir"
+CMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld"
+
 CMAKE_EXPORT_COMPILE_COMMANDS="ON"
