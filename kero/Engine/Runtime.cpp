@@ -40,6 +40,8 @@ void QueryEngine::initialize() {
   llvm::InitializeNativeTargetAsmPrinter();
   optimizer = mlir::makeOptimizingTransformer(
       /*optLevel=*/3, /*sizeLevel=*/0, /*targetMachine=*/nullptr);
+  static const llvm::StringRef libs[] = {KERO_LIBOMP_PATH};
+  options.sharedLibPaths = libs;
   options.transformer = optimizer;
 }
 
@@ -48,6 +50,7 @@ bool QueryEngine::load_engine(mlir::ModuleOp module) {
   if (!engineOrError) {
     llvm::errs() << "engine creation failed: "
                  << llvm::toString(engineOrError.takeError()) << "\n";
+    return false;
   }
   engine = std::move(*engineOrError);
   engine->registerSymbols([](llvm::orc::MangleAndInterner interner) {
@@ -75,7 +78,7 @@ bool QueryEngine::load_engine(mlir::ModuleOp module) {
         llvm::JITSymbolFlags::Exported};
     return map;
   });
-    return true;
+  return true;
 }
 
 bool QueryEngine::run_query(const std::string &name, KeroContext &ctx,
