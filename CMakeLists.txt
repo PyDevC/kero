@@ -21,7 +21,7 @@ include(AddMLIRPython)
 include_directories(${LLVM_INCLUDE_DIRS})
 include_directories(${MLIR_INCLUDE_DIRS})
 include_directories(${PROJECT_SOURCE_DIR}/include)
-include_directories(${PROJECT_SOURCE_DIR}/extra-lib/libduckdb)
+include_directories(${PROJECT_SOURCE_DIR}/extra-lib/duckdb_headers)
 include_directories(${PROJECT_BINARY_DIR}/include)
 
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
