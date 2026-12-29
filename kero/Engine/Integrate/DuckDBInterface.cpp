@@ -10,7 +10,7 @@ ResultHolder DuckDBInterface::run_query() {
   mlir::MLIRContext context;
   for (auto &q : queries) {
     auto plan = con.ExtractPlan(q);
-    auto module = planToMLIRGen(context, catalog, *plan);
+    auto module = convertDuckDBPlanToDBIR(context, *plan);
 
     module->print(llvm::outs());
     llvm::outs() << "\n";
@@ -18,6 +18,10 @@ ResultHolder DuckDBInterface::run_query() {
     // if (failed(lowerToLLVM(module.get()))) {
     //   return holder;
     // }
+
+    // llvm::outs() << "Lowered IR\n";
+    // module->print(llvm::outs());
+    // llvm::outs() << "\n";
   }
 
   return holder;

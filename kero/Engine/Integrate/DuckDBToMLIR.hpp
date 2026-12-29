@@ -9,7 +9,5 @@ class LogicalOperator;
 class Connection;
 } // namespace duckdb
 
-class DataBaseCatalog;
-mlir::OwningOpRef<mlir::ModuleOp> planToMLIRGen(mlir::MLIRContext &context,
-                                                DataBaseCatalog &catalog,
+mlir::OwningOpRef<mlir::ModuleOp> convertDuckDBPlanToDBIR(mlir::MLIRContext &context,
                                                 duckdb::LogicalOperator &op);

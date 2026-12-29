@@ -22,11 +22,11 @@
 //     │       └── Expr:CONST 100
 //     └── Op: SCAN #parquet_scan
 
-enum class DTypes { BOOL, I32, I64, I128, F32, F64 };
-struct Column {
+enum class DType { BOOL, I32, I64, I128, F32, F64 };
+struct TableRef {
   std::string name;
-  DTypes type;
-  bool operator<(const Column &other) const { return name < other.name; }
+  DType type;
+  bool operator<(const TableRef &other) const { return name < other.name; }
 };
 
 struct Node {
@@ -34,39 +34,39 @@ struct Node {
   std::vector<Node> children;
 };
 
-static DTypes toDType(const duckdb::LogicalType &type) {
+static DType LogicalTypeToDType(const duckdb::LogicalType &type) {
   using Id = duckdb::LogicalTypeId;
   switch (type.id()) {
   case Id::BOOLEAN:
-    return DTypes::BOOL;
+    return DType::BOOL;
   case Id::INTEGER:
-    return DTypes::I32;
+    return DType::I32;
   case Id::BIGINT:
-    return DTypes::I64;
+    return DType::I64;
   case Id::HUGEINT:
-    return DTypes::I128;
+    return DType::I128;
   case Id::FLOAT:
-    return DTypes::F32;
+    return DType::F32;
   case Id::DOUBLE:
-    return DTypes::F64;
+    return DType::F64;
   default:
-    return DTypes::I32;
+    return DType::I32;
   };
 }
 
-static std::string DTypeToString(const DTypes &type) {
+static std::string DTypeToString(const DType &type) {
   switch (type) {
-  case DTypes::BOOL:
+  case DType::BOOL:
     return "BOOL";
-  case DTypes::I32:
+  case DType::I32:
     return "I32";
-  case DTypes::I64:
+  case DType::I64:
     return "I64";
-  case DTypes::I128:
+  case DType::I128:
     return "I128";
-  case DTypes::F32:
+  case DType::F32:
     return "F32";
-  case DTypes::F64:
+  case DType::F64:
     return "F64";
   };
 }
@@ -94,7 +94,7 @@ private:
   }
 
   Node walkExpression(const duckdb::Expression &expr) {
-    using ExprCls = duckdb::ExpressionClass;
+    using Expr = duckdb::ExpressionClass;
     Node node;
     node.name = "Expr:";
     auto add = [&](const duckdb::Expression &child) {
@@ -102,26 +102,26 @@ private:
     };
 
     switch (expr.GetExpressionClass()) {
-    case ExprCls::BOUND_AGGREGATE: {
+    case Expr::BOUND_AGGREGATE: {
       auto &aggr = expr.Cast<duckdb::BoundAggregateExpression>();
     } break;
-    case ExprCls::BOUND_CAST: {
+    case Expr::BOUND_CAST: {
       auto &cast = expr.Cast<duckdb::BoundCastExpression>();
       node.name += "CAST";
       add(*cast.child);
     } break;
-    case ExprCls::BOUND_REF: {
+    case Expr::BOUND_REF: {
       auto &ref = expr.Cast<duckdb::BoundReferenceExpression>();
       node.name += "COLUMN #" + ref.ToString();
-      columns.insert({expr.GetName(), toDType(expr.return_type)});
+      columns.insert({expr.GetName(), LogicalTypeToDType(expr.return_type)});
     } break;
-    case ExprCls::BOUND_COMPARISON: {
+    case Expr::BOUND_COMPARISON: {
       auto &cmp = expr.Cast<duckdb::BoundComparisonExpression>();
       node.name += duckdb::ExpressionTypeToString(expr.GetExpressionType());
       add(*cmp.left);
       add(*cmp.right);
     } break;
-    case ExprCls::BOUND_CONJUNCTION: {
+    case Expr::BOUND_CONJUNCTION: {
       auto &conj = expr.Cast<duckdb::BoundConjunctionExpression>();
       node.name +=
           expr.GetExpressionType() == duckdb::ExpressionType::CONJUNCTION_AND
@@ -132,12 +132,12 @@ private:
       }
     } break;
 
-    case ExprCls::BOUND_CONSTANT: {
+    case Expr::BOUND_CONSTANT: {
       auto &constant = expr.Cast<duckdb::BoundConstantExpression>();
       node.name += "CONST " + ValueToString(constant.value);
       // Convert the types of values first and then you get value
     } break;
-    case ExprCls::BOUND_OPERATOR: {
+    case Expr::BOUND_OPERATOR: {
       auto &op = expr.Cast<duckdb::BoundOperatorExpression>();
       node.name += duckdb::ExpressionTypeToString(expr.GetExpressionType());
       for (auto &child : op.children) {
@@ -227,10 +227,10 @@ public:
     };
   }
 
-  std::set<Column> getColumns() const { return columns; }
+  std::set<TableRef> getColumns() const { return columns; }
 
 private:
-  std::set<Column> columns;
+  std::set<TableRef> columns;
 };
 
 // -----
@@ -254,7 +254,7 @@ struct PlanReader {
 
 public:
   PlanReader(const char *pq_path) : db(nullptr), con(db) {
-    parquetFile = con.ReadParquet(pq_path, false);
+    pqDB = con.ReadParquet(pq_path, false);
     // Disable Optimization because optimizer does not create complex trees
     // for large queries if data quality is insufficent
     con.Query("PRAGMA disable_optimizer");
@@ -277,8 +277,8 @@ public:
 private:
   duckdb::DuckDB db;
   duckdb::Connection con;
-  duckdb::shared_ptr<duckdb::Relation> parquetFile;
-  std::set<Column> catalog;
+  duckdb::shared_ptr<duckdb::Relation> pqDB;
+  std::set<TableRef> catalog;
   Node root;
 };
 
