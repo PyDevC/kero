@@ -56,7 +56,6 @@ int main(int argc, char *argv[]) {
 
   config = readFlags(argc, argv);
   DuckDBInterface interface(config);
-  auto result = interface.run_query();
-  outputResult(result);
+  interface.emitIR();
   return 0;
 }

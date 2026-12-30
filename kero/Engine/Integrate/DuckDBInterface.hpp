@@ -1,5 +1,11 @@
 #include "duckdb.hpp"
 
+namespace mlir {
+class MLIRContext;
+template <typename OpTy> class OwningOpRef;
+class ModuleOp;
+} // namespace mlir
+
 enum class RunnerType {
   kINTERPRETER = 1,
   kINLINEQUERY = 2,
@@ -31,7 +37,7 @@ public:
     }
   }
 
-  ResultHolder run_query();
+  void emitIR();
 
 private:
   duckdb::DuckDB db;

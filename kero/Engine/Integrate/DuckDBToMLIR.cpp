@@ -61,9 +61,8 @@ private:
     return mlir::arith::ConstantOp::create(builder, loc, type, attr);
   }
 
-  mlir::FailureOr<mlir::Value> resolveCastingTypes(const mlir::Value &castIn,
-                                                   const mlir::Type castTo,
-                                                   mlir::Location loc) {
+  mlir::Value resolveCastingTypes(const mlir::Value &castIn,
+                                  const mlir::Type castTo, mlir::Location loc) {
     auto originalType = castIn.getType();
     mlir::Value value;
     if (originalType.isInteger()) {
@@ -74,6 +73,8 @@ private:
         auto toBit = castTo.getIntOrFloatBitWidth();
         if (ogBit > toBit) {
           value = mlir::arith::TruncIOp::create(builder, loc, castTo, castIn);
+        } else if (ogBit == toBit) {
+          return castIn;
         } else {
           value = mlir::arith::ExtUIOp::create(builder, loc, castTo, castIn);
         }
@@ -86,13 +87,15 @@ private:
         auto toBit = castTo.getIntOrFloatBitWidth();
         if (ogBit > toBit) {
           value = mlir::arith::TruncFOp::create(builder, loc, castTo, castIn);
+        } else if (ogBit == toBit) {
+          return castIn;
         } else {
           value = mlir::arith::ExtFOp::create(builder, loc, castTo, castIn, {});
         }
       }
     }
 
-    return mlir::failure();
+    return value;
   }
 
   mlir::FailureOr<mlir::Value> walkExpression(const duckdb::Expression &expr,
@@ -106,6 +109,9 @@ private:
     case Expr::BOUND_CAST: {
       auto &cast = expr.Cast<duckdb::BoundCastExpression>();
       auto castIn = walkExpression(*cast.child, loc);
+      if (failed(castIn)) {
+        return mlir::failure();
+      }
       auto castTo = convertType(cast.return_type);
       // Check which conversion is possible
       return resolveCastingTypes(*castIn, castTo, loc);
@@ -118,16 +124,73 @@ private:
       auto &cmp = expr.Cast<duckdb::BoundComparisonExpression>();
       auto lhs = walkExpression(*cmp.left, loc);
       auto rhs = walkExpression(*cmp.right, loc);
+      if (failed(lhs) || failed(rhs)) {
+        return mlir::failure();
+      }
 
+      using ExpType = duckdb::ExpressionType;
+
+      mlir::arith::CmpIPredicate predi;
+      mlir::arith::CmpFPredicate predf;
+
+      // Comparision Ops
       switch (expr.GetExpressionType()) {
+      case ExpType::COMPARE_EQUAL: {
+        predi = mlir::arith::CmpIPredicate::eq;
+        predf = mlir::arith::CmpFPredicate::OEQ;
+      } break;
+      case ExpType::COMPARE_NOTEQUAL: {
+        predi = mlir::arith::CmpIPredicate::ne;
+        predf = mlir::arith::CmpFPredicate::ONE;
+      } break;
+      case ExpType::COMPARE_LESSTHAN: {
+        predi = mlir::arith::CmpIPredicate::ult;
+        predf = mlir::arith::CmpFPredicate::OLT;
+      } break;
+      case ExpType::COMPARE_GREATERTHAN: {
+        predi = mlir::arith::CmpIPredicate::ugt;
+        predf = mlir::arith::CmpFPredicate::OGT;
+      } break;
+      case ExpType::COMPARE_LESSTHANOREQUALTO: {
+        predi = mlir::arith::CmpIPredicate::ule;
+        predf = mlir::arith::CmpFPredicate::OLE;
+      } break;
+      case ExpType::COMPARE_GREATERTHANOREQUALTO: {
+        predi = mlir::arith::CmpIPredicate::uge;
+        predf = mlir::arith::CmpFPredicate::OGE;
+      } break;
       default:
         return mlir::failure();
       };
 
+      if (lhs->getType().isFloat() || rhs->getType().isFloat()) {
+        auto cmpOp = mlir::arith::CmpFOp::create(
+            builder, loc, builder.getI1Type(), predf, *lhs, *rhs);
+        return cmpOp.getResult();
+      } else {
+        auto cmpOp = mlir::arith::CmpIOp::create(
+            builder, loc, builder.getI1Type(), predi, *lhs, *rhs);
+        return cmpOp.getResult();
+      }
     } break;
-    // case Expr::BOUND_CONJUNCTION: {
-    //   auto &conj = expr.Cast<duckdb::BoundConjunctionExpression>();
-    // } break;
+    case Expr::BOUND_CONJUNCTION: {
+      auto &conj = expr.Cast<duckdb::BoundConjunctionExpression>();
+      auto lhs = walkExpression(*conj.children[0], loc);
+      auto rhs = walkExpression(*conj.children[1], loc);
+      if (failed(lhs) || failed(rhs)) {
+        return mlir::failure();
+      }
+
+      if (expr.GetExpressionType() == duckdb::ExpressionType::CONJUNCTION_OR) {
+        auto value = mlir::arith::OrIOp::create(
+            builder, loc, builder.getI1Type(), *lhs, *rhs);
+        return value.getResult();
+      } else {
+        auto value = mlir::arith::AndIOp::create(
+            builder, loc, builder.getI1Type(), *lhs, *rhs);
+        return value.getResult();
+      }
+    } break;
     case Expr::BOUND_CONSTANT: {
       auto &constant = expr.Cast<duckdb::BoundConstantExpression>();
       return getArithConstantValue(constant.value, loc);
@@ -169,7 +232,7 @@ private:
 
   void exploreBoundReferences(const duckdb::Expression &expr,
                               std::set<duckdb::idx_t> &used) {
-    if (expr.GetExpressionClass() != duckdb::ExpressionClass::BOUND_REF) {
+    if (expr.GetExpressionClass() == duckdb::ExpressionClass::BOUND_REF) {
       used.insert(expr.Cast<duckdb::BoundReferenceExpression>().index);
     }
     duckdb::ExpressionIterator::EnumerateChildren(
@@ -208,8 +271,49 @@ private:
       columnRefMap[i] = block->getArgument(n++);
     }
 
-    auto output = walkExpression(*op.expressions[0], loc);
-    YieldOp::create(builder, loc, *output);
+    // NOTE: I discovered weird thing in duckdb Plan.
+    // When you have simple conjunction AND query, you might expect the tree to
+    // have one expression node `AND` and that AND have children. But in case
+    // you have only AND conjunction(s), the planner does not create AND Expr
+    // at all, instead there are expressions inside LogicalFilter itself; where
+    // you get expressions of AND conjunction in a linear order.
+    //
+    // Ex: Op: PROJECTION
+    // ├── Expr:COLUMN #salary
+    // └── Op: FILTER
+    //     ├── Expr:LESSTHAN
+    //     │   ├── Expr:COLUMN #rating
+    //     │   └── Expr:CAST
+    //     │       └── Expr:CONST 100
+    //     ├── Expr:GREATERTHAN
+    //     │   ├── Expr:COLUMN #age
+    //     │   └── Expr:CAST
+    //     │       └── Expr:CONST 10
+    //     ├── Expr:GREATERTHAN
+    //     │   ├── Expr:COLUMN #salary
+    //     │   └── Expr:CAST
+    //     │       └── Expr:CONST 10
+    //     └── Op: SCAN #parquet_scan
+
+    //
+    // Due to which I am performing this loop over expression and creating
+    // arith.andi op if we have more than one expression.
+    mlir::Value output;
+    for (auto &expr : op.expressions) {
+      auto predicate = walkExpression(*expr, loc);
+      if (failed(predicate)) {
+        return mlir::failure();
+      }
+
+      if (!output) {
+        output = *predicate;
+      } else {
+        output = mlir::arith::AndIOp::create(builder, loc, builder.getI1Type(),
+                                             *predicate, output);
+      }
+    }
+
+    YieldOp::create(builder, loc, output);
 
     ref.value = filter.getResult();
     return ref;
@@ -220,14 +324,10 @@ private:
     TableRef ref;
     auto table = op.GetTable();
     auto tableName = table ? std::string(table->name) : op.function.name;
-
     auto &ids = op.GetColumnIds();
-    size_t count =
-        op.projection_ids.empty() ? ids.size() : op.projection_ids.size();
 
-    for (size_t n = 0; n < count; n++) {
-      auto &id = ids[op.projection_ids.empty() ? n : op.projection_ids[n]];
-      auto i = id.GetPrimaryIndex();
+    for (size_t n = 0; n < ids.size(); n++) {
+      auto i = ids[n].GetPrimaryIndex();
       if (i >= op.names.size()) {
         return mlir::failure();
       }
