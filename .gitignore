@@ -12,3 +12,6 @@ build/
 ## Lit ignores
 test/**/Output/
 test/.lit_*
+
+## Extra deps
+extra-lib/
