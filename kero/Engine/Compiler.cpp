@@ -1,4 +1,16 @@
-#include "Compile.h"
+#include "Compiler.h"
+#include "Integrate/DuckDBInterface.hpp"
+
+struct Compiler {
+  DuckDBInterface interface;
+  RunnerConfig &config;
+};
+
+mlir::LogicalResult compile(RunnerConfig &config) {
+  DuckDBInterface interface(config);
+  auto module = interface.emitIR();
+  return lowerToLLVM(module);
+}
 
 mlir::LogicalResult lowerToLLVM(mlir::ModuleOp module) {
   mlir::PassManager pm(module->getContext());

@@ -1,5 +1,5 @@
-#include "Compile.h"
-#include "Runtime.h"
+#include "Compiler.h"
+#include "JITEngine.h"
 
 #include "Conversion/Passes.h"
 #include "Dialect/DB/IR/DBDialect.h"
@@ -53,23 +53,23 @@ void registerEverything(mlir::MLIRContext *ctx) {
   ctx->loadAllAvailableDialects();
 }
 
-KeroContext createData() {
-  // static: the context only keeps pointers, so the arrays must stay alive.
-  size_t size = 1000000;
-  static int32_t *col0 = new int32_t[size];
-  // static double *col1 = new double[size];
-  // static double *col2 = new double[size];
+Chunks createData() {
+  int64_t size = 1000000;
+  int32_t *col0 = new int32_t[size];
 
-  for (size_t i = 0; i < size; ++i) {
-    col0[i] = i;
-    // col1[i] = i;
-    // col2[i] = i;
+  for (int64_t i = 0; i < size; ++i) {
+    col0[i] = static_cast<int32_t>(i);
   }
 
-  KeroContext data;
-  data.addColumn(col0, size); // index 0
-  // data.addColumn(col1, size); // index 1
-  // data.addColumn(col2, size); // index 2
+  Chunks data;
+  StridedMemRefType<int8_t, 1> col_memref;
+  col_memref.basePtr = reinterpret_cast<int8_t *>(col0);
+  col_memref.data = reinterpret_cast<int8_t *>(col0);
+  col_memref.offset = 0;
+  int64_t bytesize = size * static_cast<int64_t>(sizeof(int32_t));
+  col_memref.sizes[0] = bytesize;
+  col_memref.strides[0] = 1;
+  data.data.push_back(col_memref);
   return data;
 }
 
@@ -102,23 +102,19 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
-  auto keroCtx = createData();
-  QueryEngine engine;
-  engine.initialize();
+  auto input = createData();
+  auto output = createData();
+  JITEngine engine;
+  engine.init();
   if (!timed("llvm translate + optimize",
              [&] { return engine.load_engine(module.get()); })) {
     return 1;
   }
 
-  StridedMemRefType<int32_t, 1> result{};
-  auto run = [&] { return engine.run_query("test_query", keroCtx, result); };
+  auto run = [&] { return engine.run(input, output); };
 
-  // The first call also generates machine code; the second only executes.
   if (!timed("first run (codegen + execute)", run) ||
-      !timed("second run (execute)", run) ||
-      !timed("third run (execute)", run) ||
-      !timed("fourth run (execute)", run) ||
-      !timed("fifth run (execute)", run)) {
+      !timed("second run (execute)", run)) {
     return 1;
   }
 
