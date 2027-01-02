@@ -136,6 +136,40 @@ struct ProjectionOpConversion : public OpConversionPattern<db::ProjectionOp> {
   }
 };
 
+struct ReturnOpConversion : public OpConversionPattern<func::ReturnOp> {
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult
+  matchAndRewrite(func::ReturnOp op, OneToNOpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    auto fn = op->getParentOfType<func::FuncOp>();
+    if (fn && fn.getNumArguments() >= 2) {
+      auto outCtx = fn.getArgument(1);
+      if (mlir::isa<kero::ContextType>(outCtx.getType())) {
+        llvm::SmallVector<Value> operands;
+        for (auto &vals : adaptor.getOperands()) {
+          operands.append(vals.begin(), vals.end());
+        }
+
+        for (auto [idx, val] : llvm::enumerate(operands)) {
+          if (mlir::isa<RankedTensorType>(val.getType())) {
+            kero::StoreOp::create(rewriter, op.getLoc(), outCtx, idx, val);
+          }
+        }
+
+        rewriter.replaceOpWithNewOp<func::ReturnOp>(op);
+        fn.setType(rewriter.getFunctionType(fn.getArgumentTypes(), {}));
+        return success();
+      }
+    }
+
+    llvm::SmallVector<Value> flattened;
+    for (auto &vals : adaptor.getOperands())
+      flattened.append(vals.begin(), vals.end());
+    rewriter.replaceOpWithNewOp<func::ReturnOp>(op, flattened);
+    return success();
+  }
+};
+
 void populateDBConversionPatterns(ConversionTarget &target,
                                   TypeConverter &typeConverter,
                                   RewritePatternSet &patternSet) {
@@ -169,10 +203,10 @@ void populateDBConversionPatterns(ConversionTarget &target,
   // Set pattern set
   auto ctx = &target.getContext();
   patternSet.add<ScanOpConversion, FilterOpConversion, YieldOpConversion,
-                 ProjectionOpConversion>(typeConverter, ctx);
+                 ProjectionOpConversion, ReturnOpConversion>(typeConverter,
+                                                             ctx);
   populateFunctionOpInterfaceTypeConversionPattern<func::FuncOp>(patternSet,
                                                                  typeConverter);
-  populateReturnOpTypeConversionPattern(patternSet, typeConverter);
   populateCallOpTypeConversionPattern(patternSet, typeConverter);
 }
 
@@ -189,13 +223,16 @@ static LogicalResult addContextArgs(ModuleOp module) {
       return WalkResult::interrupt();
     });
 
-    if (!hasScan || (func.getNumArguments() > 0 &&
-                     func.getArgument(0).getType() == ctxTy)) {
+    if (!hasScan)
       continue;
-    }
 
-    if (failed(func.insertArgument(0, ctxTy, nullptr, func.getLoc()))) {
-      return failure();
+    if (func.getNumArguments() == 0 || func.getArgument(0).getType() != ctxTy) {
+      if (failed(func.insertArgument(0, ctxTy, nullptr, func.getLoc())))
+        return failure();
+    }
+    if (func.getNumArguments() < 2 || func.getArgument(1).getType() != ctxTy) {
+      if (failed(func.insertArgument(1, ctxTy, nullptr, func.getLoc())))
+        return failure();
     }
   }
   return success();

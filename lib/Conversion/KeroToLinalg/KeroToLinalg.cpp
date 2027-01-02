@@ -7,6 +7,7 @@
 #include <mlir/Dialect/Func/Transforms/FuncConversions.h>
 #include <mlir/Dialect/LLVMIR/LLVMDialect.h>
 #include <mlir/Dialect/Linalg/IR/Linalg.h>
+#include <mlir/Dialect/MemRef/IR/MemRef.h>
 #include <mlir/Dialect/SCF/IR/SCF.h>
 #include <mlir/Dialect/Tensor/IR/Tensor.h>
 #include <mlir/IR/BuiltinDialect.h>
@@ -24,57 +25,65 @@ namespace mlir {
 #define GEN_PASS_DEF_KEROTOLINALG
 #include "Conversion/KeroToLinalg/KeroToLinalg.h.inc"
 
-llvm::StringRef lookupKeroLoadSuffix(Type elemType) {
-  if (elemType.isInteger(8))
-    return "i8";
-  if (elemType.isInteger(16))
-    return "i16";
-  if (elemType.isInteger(32))
-    return "i32";
-  if (elemType.isInteger(64))
-    return "i64";
-  if (elemType.isF16())
-    return "f16";
-  if (elemType.isBF16())
-    return "bf16";
-  if (elemType.isF32())
-    return "f32";
-  if (elemType.isF64())
-    return "f64";
-  return "all";
-}
-
 struct LoadOpConversion : public OpConversionPattern<kero::LoadOp> {
   using OpConversionPattern::OpConversionPattern;
-  LogicalResult matchAndRewrite(kero::LoadOp op, OpAdaptor adaptor,
-                                ConversionPatternRewriter &rewriter) const {
-    auto llvmPtr = adaptor.getContext();
-    uint64_t indexAttrVal = op.getIndex();
-    Value indexVal = arith::ConstantIntOp::create(
-        rewriter, op.getLoc(), rewriter.getI64Type(),
-        static_cast<int64_t>(indexAttrVal));
 
-    auto tensorType = cast<RankedTensorType>(op.getResult().getType());
-    auto funcType = rewriter.getFunctionType(
-        {llvmPtr.getType(), indexVal.getType()}, {tensorType});
-    std::string symName =
-        ("kero_load_" + lookupKeroLoadSuffix(tensorType.getElementType()))
-            .str();
+  LogicalResult
+  matchAndRewrite(kero::LoadOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    auto resultType = dyn_cast<RankedTensorType>(op.getResult().getType());
+    if (!resultType || resultType.getRank() != 1)
+      return rewriter.notifyMatchFailure(op, "expected a 1-D ranked tensor");
+
+    // Only whole-byte int/float types can be viewed over raw bytes.
+    Type elemType = resultType.getElementType();
+    if (!elemType.isIntOrFloat() || elemType.getIntOrFloatBitWidth() % 8 != 0)
+      return rewriter.notifyMatchFailure(op, "unsupported element type");
+    int64_t elemBytes = elemType.getIntOrFloatBitWidth() / 8;
+
+    Value llvmPtr = adaptor.getContext();
+    Value indexVal =
+        arith::ConstantIntOp::create(rewriter, loc, rewriter.getI64Type(),
+                                     static_cast<int64_t>(op.getIndex()));
+
+    auto bytesType =
+        MemRefType::get({ShapedType::kDynamic}, rewriter.getI8Type());
 
     auto moduleOp = op->getParentOfType<ModuleOp>();
-    auto decl = moduleOp.lookupSymbol<func::FuncOp>(symName);
-
+    auto decl = moduleOp.lookupSymbol<func::FuncOp>("kero_load");
     if (!decl) {
       OpBuilder::InsertionGuard guard(rewriter);
       rewriter.setInsertionPointToStart(moduleOp.getBody());
-      decl = func::FuncOp::create(rewriter, op.getLoc(), symName, funcType);
+      auto funcType = rewriter.getFunctionType(
+          {llvmPtr.getType(), indexVal.getType()}, {bytesType});
+      decl = func::FuncOp::create(rewriter, loc, "kero_load", funcType);
       decl.setPrivate();
     }
 
-    auto callOp = func::CallOp::create(rewriter, op.getLoc(), decl,
-                                       ValueRange{llvmPtr, indexVal});
+    Value bytes =
+        func::CallOp::create(rewriter, loc, decl, ValueRange{llvmPtr, indexVal})
+            .getResult(0);
 
-    rewriter.replaceOp(op, callOp.getResults());
+    // number of elements = number of bytes / element size
+    Value byteLen = memref::DimOp::create(rewriter, loc, bytes, 0);
+    Value width = arith::ConstantIndexOp::create(rewriter, loc, elemBytes);
+    Value numElems = arith::DivUIOp::create(rewriter, loc, byteLen, width);
+
+    auto typedType = MemRefType::get({ShapedType::kDynamic}, elemType);
+    Value zero = arith::ConstantIndexOp::create(rewriter, loc, 0);
+    Value typed = memref::ViewOp::create(rewriter, loc, typedType, bytes, zero,
+                                         ValueRange{numElems});
+
+    auto dynType = RankedTensorType::get({ShapedType::kDynamic}, elemType);
+    Value result = bufferization::ToTensorOp::create(
+        rewriter, loc, dynType, typed, /*restrict=*/true, /*writable=*/false);
+
+    // Restore a static shape if the original type had one.
+    if (resultType != dynType)
+      result = tensor::CastOp::create(rewriter, loc, resultType, result);
+
+    rewriter.replaceOp(op, result);
     return success();
   }
 };
@@ -300,14 +309,76 @@ struct ApplyOpConversion : public OpConversionPattern<kero::ApplyOp> {
   }
 };
 
+struct StoreOpConversion : public OpConversionPattern<kero::StoreOp> {
+  using OpConversionPattern::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(kero::StoreOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    auto inputType = dyn_cast<RankedTensorType>(op.getInput().getType());
+    if (!inputType || inputType.getRank() != 1)
+      return rewriter.notifyMatchFailure(op, "expected a 1-D ranked tensor");
+
+    Type elemType = inputType.getElementType();
+    if (!elemType.isIntOrFloat() || elemType.getIntOrFloatBitWidth() % 8 != 0)
+      return rewriter.notifyMatchFailure(op, "unsupported element type");
+    int64_t elemBytes = elemType.getIntOrFloatBitWidth() / 8;
+
+    Value llvmPtr = adaptor.getContext();
+    Value indexVal =
+        arith::ConstantIntOp::create(rewriter, loc, rewriter.getI64Type(),
+                                     static_cast<int64_t>(op.getIndex()));
+    auto bytesType =
+        MemRefType::get({ShapedType::kDynamic}, rewriter.getI8Type());
+
+    auto moduleOp = op->getParentOfType<ModuleOp>();
+    auto decl = moduleOp.lookupSymbol<func::FuncOp>("kero_load");
+    if (!decl) {
+      OpBuilder::InsertionGuard guard(rewriter);
+      rewriter.setInsertionPointToStart(moduleOp.getBody());
+      auto funcType = rewriter.getFunctionType(
+          {llvmPtr.getType(), indexVal.getType()}, {bytesType});
+      decl = func::FuncOp::create(rewriter, loc, "kero_load", funcType);
+      decl.setPrivate();
+    }
+
+    Value bytes =
+        func::CallOp::create(rewriter, loc, decl, ValueRange{llvmPtr, indexVal})
+            .getResult(0);
+
+    Value byteLen = memref::DimOp::create(rewriter, loc, bytes, 0);
+    Value width = arith::ConstantIndexOp::create(rewriter, loc, elemBytes);
+    Value numElems = arith::DivUIOp::create(rewriter, loc, byteLen, width);
+
+    auto typedType = MemRefType::get({ShapedType::kDynamic}, elemType);
+    Value zero = arith::ConstantIndexOp::create(rewriter, loc, 0);
+    Value outBuf = memref::ViewOp::create(rewriter, loc, typedType, bytes, zero,
+                                          ValueRange{numElems});
+
+    Value inTensor = adaptor.getInput();
+    Value inBuf =
+        bufferization::ToBufferOp::create(rewriter, loc, typedType, inTensor);
+    Value n = tensor::DimOp::create(rewriter, loc, inTensor, 0);
+    Value outSlice = memref::SubViewOp::create(
+        rewriter, loc, outBuf, ArrayRef<OpFoldResult>{rewriter.getIndexAttr(0)},
+        ArrayRef<OpFoldResult>{n},
+        ArrayRef<OpFoldResult>{rewriter.getIndexAttr(1)});
+    memref::CopyOp::create(rewriter, loc, inBuf, outSlice);
+    rewriter.eraseOp(op);
+    return success();
+  }
+};
+
 void populateKeroConversionPatterns(ConversionTarget &target,
                                     TypeConverter &typeConverter,
                                     RewritePatternSet &patternSet) {
   // Dialect legality
-  target.addLegalDialect<
-      mlir::BuiltinDialect, func::FuncDialect, tensor::TensorDialect,
-      arith::ArithDialect, linalg::LinalgDialect, LLVM::LLVMDialect,
-      scf::SCFDialect, bufferization::BufferizationDialect>();
+  target.addLegalDialect<mlir::BuiltinDialect, func::FuncDialect,
+                         tensor::TensorDialect, arith::ArithDialect,
+                         linalg::LinalgDialect, LLVM::LLVMDialect,
+                         scf::SCFDialect, bufferization::BufferizationDialect,
+                         memref::MemRefDialect>();
 
   target.addIllegalDialect<kero::KeroDialect>();
   target.addDynamicallyLegalOp<func::FuncOp>([&](func::FuncOp op) {
@@ -327,8 +398,8 @@ void populateKeroConversionPatterns(ConversionTarget &target,
 
   // Set pattern set
   patternSet.add<LoadOpConversion, YieldOpConversion, MapOpConversion,
-                 FromMaskOpConversion, ApplyOpConversion>(typeConverter,
-                                                          &target.getContext());
+                 FromMaskOpConversion, ApplyOpConversion, StoreOpConversion>(
+      typeConverter, &target.getContext());
   populateFunctionOpInterfaceTypeConversionPattern<func::FuncOp>(patternSet,
                                                                  typeConverter);
   populateReturnOpTypeConversionPattern(patternSet, typeConverter);

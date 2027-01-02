@@ -27,6 +27,17 @@ def Kero_LoadOp : Kero_Op<"load", [Pure]> {
     }];
 }
 
+def Kero_StoreOp : Kero_Op<"store", []> {
+    let summary = "store a column tensor into context using indexing";
+    let arguments = (ins KeroContext:$context,
+        ConfinedAttr<I64Attr, [IntNonNegative]>:$index,
+        1DTensorOf<[AnyType]>:$input);
+    let assemblyFormat = [{
+        $context `[` $index `]` `,` $input attr-dict `:`
+        type($context) `,` type($input)
+    }];
+}
+
 def Kero_YieldOp : Kero_Op<"yield", [Terminator, ParentOneOf<["MapOp"]>]> { 
     let arguments = (ins Variadic<AnyType>:$values);
     let assemblyFormat = "($values^ `:` type($values))? attr-dict";
