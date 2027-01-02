@@ -31,6 +31,10 @@ set(LIBS
 add_subdirectory(Integrate)
 set(LLVM_LINK_COMPONENTS Support)
 
+add_mlir_library(KeroEngineLib JITEngine.cpp Compiler.cpp PARTIAL_SOURCES_INTENDED)
+llvm_update_compile_flags(KeroEngineLib)
+target_link_libraries(KeroEngineLib PRIVATE ${LIBS})
+
 ## Command-line runtime
 add_llvm_executable(kero_runtime Main.cpp Compiler.cpp JITEngine.cpp PARTIAL_SOURCES_INTENDED)
 llvm_update_compile_flags(kero_runtime)

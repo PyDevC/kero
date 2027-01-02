@@ -10,8 +10,6 @@ StridedMemRefType<int8_t, 1> kero_load(Chunks *chunks, int64_t idx) {
 }
 }
 
-StridedMemRefType<int8_t, 1> Chunks::load(int64_t idx) { return data[idx]; }
-
 void JITEngine::init() {
   llvm::InitializeNativeTarget();
   llvm::InitializeNativeTargetAsmPrinter();
@@ -21,7 +19,7 @@ void JITEngine::init() {
     llvm::errs() << "failed to load libomp: " << err << "\n";
 
   optimizer = mlir::makeOptimizingTransformer(
-      /*optLevel=*/3, /*sizeLevel=*/0, /*targetMachine=*/nullptr);
+      /*optLevel=*/0, /*sizeLevel=*/0, /*targetMachine=*/nullptr);
   options.transformer = optimizer;
 }
 

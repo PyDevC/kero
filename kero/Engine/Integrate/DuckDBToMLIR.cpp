@@ -17,6 +17,8 @@
 
 #include <llvm/ADT/SmallVector.h>
 
+static std::vector<std::string> fetchColumns;
+
 // TableRef is the representation of the TableType with fixed mapping to a value
 // such as result of db.scan, db.filter, etc.
 struct TableRef {
@@ -337,6 +339,7 @@ private:
         return mlir::failure();
       }
 
+      fetchColumns.push_back(op.names[i]);
       ref.names.push_back(
           builder.getStringAttr(tableName + "." + std::string(op.names[i])));
       ref.types.push_back(type);
@@ -392,7 +395,7 @@ public:
     module = mlir::ModuleOp::create(builder.getUnknownLoc());
     builder.setInsertionPointToEnd(module.getBody());
 
-    auto fn = mlir::func::FuncOp::create(builder, module.getLoc(), "query",
+    auto fn = mlir::func::FuncOp::create(builder, module.getLoc(), "execute_query",
                                          builder.getFunctionType({}, {}));
     builder.setInsertionPointToStart(fn.addEntryBlock());
     auto out = walkDuckDBPlan(plan, fn.getLoc());
@@ -425,3 +428,5 @@ convertDuckDBPlanToDBIR(mlir::MLIRContext &context,
   PlanToDBIRGenerator IRGeneartor(context, op);
   return IRGeneartor.emitIR();
 }
+
+std::vector<std::string> collectColumns() { return fetchColumns; }

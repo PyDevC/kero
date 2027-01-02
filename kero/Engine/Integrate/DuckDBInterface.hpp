@@ -1,10 +1,10 @@
+#pragma once
+
 #include "duckdb.hpp"
 
-namespace mlir {
-class MLIRContext;
-template <typename OpTy> class OwningOpRef;
-class ModuleOp;
-} // namespace mlir
+#include <mlir/IR/BuiltinOps.h>
+#include <mlir/IR/MLIRContext.h>
+#include <mlir/IR/OwningOpRef.h>
 
 enum class RunnerType {
   kINTERPRETER = 1,
@@ -20,15 +20,13 @@ struct RunnerConfig {
   RunnerType runner_type;
 };
 
-struct ResultHolder {};
-
 class DuckDBInterface {
 private:
   std::vector<std::string> readSQLFile(const char *path) { return {}; }
 
 public:
   DuckDBInterface(RunnerConfig &conf) : config(conf), db(nullptr), con(db) {
-    parquetFile = con.ReadParquet(config.pq_path, false);
+    pqInstance = con.ReadParquet(config.pq_path, false);
 
     if (config.runner_type == RunnerType::kFILEQUERY) {
       queries = readSQLFile(config.sql_path);
@@ -37,12 +35,22 @@ public:
     }
   }
 
-  void emitIR();
+  std::unique_ptr<duckdb::DataChunk> fetchChunkFromPQInstance() {
+    auto result = pqInstance->Project(fetchColumns())->Execute();
+    return result->Fetch();
+  }
+
+  std::vector<std::string> fetchColumns();
+  mlir::OwningOpRef<mlir::ModuleOp> emitIR();
+  bool isEmptyResult() const { return emptyResult; }
+  mlir::MLIRContext &getContext() { return context; }
 
 private:
   duckdb::DuckDB db;
   duckdb::Connection con;
   RunnerConfig &config;
   std::vector<std::string> queries;
-  duckdb::shared_ptr<duckdb::Relation> parquetFile;
+  duckdb::shared_ptr<duckdb::Relation> pqInstance;
+  bool emptyResult = false;
+  mlir::MLIRContext context;
 };

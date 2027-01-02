@@ -9,7 +9,7 @@ struct Compiler {
 mlir::LogicalResult compile(RunnerConfig &config) {
   DuckDBInterface interface(config);
   auto module = interface.emitIR();
-  return lowerToLLVM(module);
+  return lowerToLLVM(module.get());
 }
 
 mlir::LogicalResult lowerToLLVM(mlir::ModuleOp module) {

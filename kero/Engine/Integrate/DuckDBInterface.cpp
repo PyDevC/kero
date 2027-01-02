@@ -4,11 +4,12 @@
 #include <mlir/IR/BuiltinOps.h>
 #include <mlir/IR/MLIRContext.h>
 
-void DuckDBInterface::emitIR() {
-  mlir::MLIRContext context;
+mlir::OwningOpRef<mlir::ModuleOp> DuckDBInterface::emitIR() {
+  con.Query("PRAGMA disable_optimizer");
   auto plan = con.ExtractPlan(queries[0]);
-  auto module = convertDuckDBPlanToDBIR(context, *plan);
+  return convertDuckDBPlanToDBIR(context, *plan);
+}
 
-  module->print(llvm::outs());
-  llvm::outs() << "\n";
+std::vector<std::string> DuckDBInterface::fetchColumns() {
+  return collectColumns();
 }
