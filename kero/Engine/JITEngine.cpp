@@ -1,14 +1,10 @@
-#include "JITEngine.h"
+#include "Runtime/RuntimeFunctions.h"
 
 #include <llvm/Support/DynamicLibrary.h>
 #include <llvm/Support/TargetSelect.h>
 #include <mlir/ExecutionEngine/OptUtils.h>
 
-extern "C" {
-StridedMemRefType<int8_t, 1> kero_load(Chunks *chunks, int64_t idx) {
-  return chunks->load(idx);
-}
-}
+#include "JITEngine.h"
 
 void JITEngine::init() {
   llvm::InitializeNativeTarget();
@@ -33,11 +29,13 @@ bool JITEngine::load_engine(mlir::ModuleOp module) {
   engine = std::move(*engineOrError);
   engine->registerSymbols([](llvm::orc::MangleAndInterner interner) {
     llvm::orc::SymbolMap map;
-    map[interner("kero_load")] = {llvm::orc::ExecutorAddr::fromPtr(&kero_load),
-                                  llvm::JITSymbolFlags::Exported};
-    map[interner("memrefCopy")] = {
-        llvm::orc::ExecutorAddr::fromPtr(&memrefCopy),
-        llvm::JITSymbolFlags::Exported};
+    auto add = [&](const char *name, auto *fn) {
+      map[interner(name)] = {llvm::orc::ExecutorAddr::fromPtr(fn),
+                             llvm::JITSymbolFlags::Exported};
+    };
+    add("_mlir_ciface_kero_load", &_mlir_ciface_kero_load);
+    add("_mlir_ciface_kero_alloc", &_mlir_ciface_kero_alloc);
+    add("memrefCopy", &memrefCopy);
     return map;
   });
   return true;

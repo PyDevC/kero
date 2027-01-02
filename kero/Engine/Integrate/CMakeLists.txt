@@ -1,3 +1,5 @@
+# Integration Library
+
 set(DUCKDB_DIR ${PROJECT_SOURCE_DIR}/extra-lib/libduckdb)
 
 add_library(duckdb_prebuilt SHARED IMPORTED GLOBAL)

@@ -1,3 +1,5 @@
+# Only Compilation Library
+
 find_package(Python 3 COMPONENTS Interpreter Development.Module REQUIRED)
 find_package(nanobind CONFIG REQUIRED)
 
@@ -26,6 +28,7 @@ set(LIBS
   MLIRLLVMToLLVMIRTranslation
   MLIROpenMPToLLVMIRTranslation
   KeroDuckDBIntegrate
+  KeroRuntimeLib
   mlir_c_runner_utils)
 
 add_subdirectory(Integrate)

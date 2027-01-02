@@ -85,7 +85,7 @@ int main(int argc, char *argv[]) {
   Runtime runtime(config);
   registerEverything(&runtime.getContext());
   auto output = runtime.run();
-  output.owner->Print();
+  // output.owner->Print();
 
   return 0;
 }
